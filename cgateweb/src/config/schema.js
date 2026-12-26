@@ -1005,8 +1005,8 @@ const SETTINGS_SCHEMA = {
         default: false,
         unit: 'none',
         exposure: 'both',
-        description: 'Allow writes to the label API with no authentication at all. Ignored unless the web server binds loopback; the add-on binds 0.0.0.0 for Ingress, so use an API key for any host-mapped port.',
-        reason: 'Security-sensitive unsafe override: anyone who can reach web_port can rewrite labels. The runtime also refuses the flag when bindHost is not loopback, so it cannot silently open the add-on host port.'
+        description: 'Skip authentication on every protected web route when no web_api_key is set: label writes, plus the labels, status, dashboard, areas and event-stream reads the bundled UI needs. Ignored unless the web server binds loopback; the add-on binds 0.0.0.0 for Ingress, so use an API key for any host-mapped port.',
+        reason: 'Security-sensitive unsafe override: anyone who can reach web_port can rewrite labels and read device, label and event data. The runtime also refuses the flag when bindHost is not loopback, so it cannot silently open the add-on host port.'
     },
     web_allowed_origins: {
         key: 'web_allowed_origins',
@@ -1550,6 +1550,24 @@ const SETTINGS_SCHEMA = {
         description: 'Window in which an identical C-Gate command error is counted rather than logged again; the count rides on the next line that is logged. 0 logs every occurrence.',
         reason: 'A C-Bus network C-Gate cannot reach fails every command with the same error, thousands of lines of it, which buries the interface-state and sync events that explain why.'
     },
+    commandSessionEventCoalesceMs: {
+        key: 'commandSessionEventCoalesceMs',
+        type: 'number',
+        default: 1000,
+        unit: 'ms',
+        exposure: 'standalone',
+        description: 'Window in which a repeated C-Gate session opened or closed notice (803/804) is logged once. 0 logs every copy.',
+        reason: 'C-Gate sends these to every event-mode session, so each pooled command connection receives its own copy of a Toolkit connect or disconnect.'
+    },
+    networkCreatedCoalesceMs: {
+        key: 'networkCreatedCoalesceMs',
+        type: 'number',
+        default: 2000,
+        unit: 'ms',
+        exposure: 'standalone',
+        description: 'Window in which repeated C-Gate network-created notices (742) for one network trigger a single interface poll. 0 polls on every notice.',
+        reason: 'One 742 arrives per pooled command connection. Polling the interface once per copy adds commands to a link that is only just opening.'
+    },
     webDashboardMaxDevices: {
         key: 'webDashboardMaxDevices',
         type: 'number',
@@ -1596,6 +1614,7 @@ const INTERNAL_CONFIG_KEYS = Object.freeze({
     // "user chose these networks" from "these came from auto-discovery".
     _getall_networks_explicit: 'Marks getall_networks as explicitly configured rather than defaulted.',
     _ha_discovery_networks_explicit: 'Marks ha_discovery_networks as explicitly configured rather than defaulted.',
+    _mqtt_use_tls_explicit: 'Marks mqtt_use_tls as explicitly configured rather than defaulted.',
     // The managed/remote C-Gate trio. These have no runtime default: managed
     // mode only exists inside the add-on container, where ConfigLoader sets
     // them from the add-on options. SerialDeviceRecovery reads cgate_mode.

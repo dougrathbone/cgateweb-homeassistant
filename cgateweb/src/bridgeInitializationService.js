@@ -12,10 +12,9 @@ const {
     HA_DISCOVERY_PREFIX_DEFAULT
 } = require('./constants');
 const { buildClockRequestRefresh } = require('./clockCommand');
+const { redactUrl } = require('./utils');
 
 const INTERFACE_RUNNING = 'running';
-// One 742 arrives per pooled command connection; poll the interface once.
-const NETWORK_CREATED_COALESCE_MS = 2000;
 
 /**
  * Drives post-connection initialization (auto-discovery, initial/periodic
@@ -99,6 +98,15 @@ class BridgeInitializationService {
      *          An InitResult, or null when the call was debounced (no work ran).
      */
     async handleAllConnected() {
+        // Always signal readiness up-front, even when re-initialization is
+        // debounced. A brief disconnect/reconnect within initDebounceMs has
+        // already downgraded readiness to 'degraded' and published 'Offline';
+        // skipping readiness here would leave every HA entity Unavailable while
+        // all transports are connected. Moving the signal up also lets the
+        // readiness MQTT publish land before any (potentially 5s)
+        // auto-discovery wait.
+        this._updateReadiness('all-connected');
+
         const now = Date.now();
         const initDebounceMs = Math.max(0, resolveSetting(this.settings, 'initDebounceMs'));
         if (now - this._lastInitTime < initDebounceMs) {
@@ -107,16 +115,6 @@ class BridgeInitializationService {
         }
         this._lastInitTime = now;
         this._log('ALL CONNECTED - Initializing services...');
-
-        // Signal readiness up-front. All connection-health checks have already
-        // passed by the time this handler fires, and the post-connect work
-        // below (auto-discover, initial getall, HA Discovery TreeXML sweep) is
-        // initialization that doesn't gate the bridge's ability to serve. The
-        // production caller does not await this function, so moving the signal
-        // up lets the readiness MQTT publish land on the wire before the
-        // (potentially 5s) auto-discovery wait. Tests that await the function
-        // still observe all work completing as before.
-        this._updateReadiness('all-connected');
 
         // Auto-discover networks from C-Gate when enabled AND discovery results
         // would actually be consumed (configured getall/HA network lists empty).
@@ -206,7 +204,7 @@ class BridgeInitializationService {
 
         // Connections
         lines.push(`  C-Gate: ${s.cbusip}:${s.cbuscommandport} (pool: ${s.connectionPoolSize}), event port: ${s.cbuseventport}`);
-        lines.push(`  MQTT: ${s.mqtt}${s.mqttusername ? ' (authenticated)' : ''}`);
+        lines.push(`  MQTT: ${redactUrl(s.mqtt)}${s.mqttusername ? ' (authenticated)' : ''}`);
 
         // Networks
         const nets = this._getDiscoveredNetworks();
@@ -606,7 +604,7 @@ class BridgeInitializationService {
         if (!this._resolveMonitorNetworkIds().includes(id)) return;
         const now = Date.now();
         const last = this._networkCreatedPolledAt.get(id);
-        if (last !== undefined && now - last < NETWORK_CREATED_COALESCE_MS) return;
+        if (last !== undefined && now - last < resolveSetting(this.settings, 'networkCreatedCoalesceMs')) return;
         this._networkCreatedPolledAt.set(id, now);
         this._pollNetworkInterfaceStates([id]);
     }
