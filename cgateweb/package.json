@@ -1,6 +1,6 @@
 {
   "name": "cgateweb",
-  "version": "1.41.4",
+  "version": "1.41.5",
   "description": "Node.js bridge connecting Clipsal C-Bus automation systems to MQTT for Home Assistant integration",
   "keywords": [
     "cbus",
@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "adm-zip": "^0.6.1",
-    "mqtt": "^5.18.0",
+    "mqtt": "^5.18.1",
     "sql.js": "^1.17.0",
     "xml2js": "^0.6.2"
   },
@@ -39,7 +39,7 @@
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "jest": "^30.5.2",
     "typescript": "^7.1.2",
     "yaml": "^2.9.1",
